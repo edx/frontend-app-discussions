@@ -774,6 +774,28 @@ describe('ThreadView', () => {
         .toBeInTheDocument();
     });
 
+    it('moves the address to the post\'s new id when the post comes back under another id', async () => {
+      // A notification sent before the course moved to MySQL links to the post's old MongoDB id.
+      const oldPostId = '6ab1b8a3e2d353a3133b0dd6';
+      axiosMock.onGet(`${threadsApiUrl}${oldPostId}/`)
+        .reply(200, Factory.build('thread', { id: discussionPostId }));
+
+      await waitFor(() => renderComponent(oldPostId));
+
+      await waitFor(() => expect(testLocation.pathname).toBe(`/${courseId}/posts/${discussionPostId}`));
+    });
+
+    it('keeps the address when the post comes back under the id in the link', async () => {
+      const postId = 'thread-in-link';
+      axiosMock.onGet(`${threadsApiUrl}${postId}/`)
+        .reply(200, Factory.build('thread', { id: postId }));
+
+      await waitFor(() => renderComponent(postId));
+
+      expect(await screen.findByTestId(`post-${postId}`)).toBeInTheDocument();
+      expect(testLocation.pathname).toBe(`/${courseId}/posts/${postId}`);
+    });
+
     it('initially loads only the first page', async () => {
       await waitFor(() => renderComponent(discussionPostId));
       expect(await screen.findByTestId('comment-comment-1'))

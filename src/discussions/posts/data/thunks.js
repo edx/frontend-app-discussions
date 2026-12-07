@@ -196,7 +196,7 @@ export function fetchThreads(courseId, {
  * @param {?string} courseId The course ID. If not provided, it will be derived from Redux state.
  * @param {boolean} isDirectLinkPost Whether this is a direct link to a post.
  * @param {boolean} includeMuted Whether to include muted content.
- * @returns {function(*): Promise<void>}
+ * @returns {function(*): Promise<?string>} The id the thread was returned under, or null if it failed.
  */
 export function fetchThread(threadId, courseId, isDirectLinkPost = false, includeMuted = false) {
   return async (dispatch, getState) => {
@@ -211,6 +211,7 @@ export function fetchThread(threadId, courseId, isDirectLinkPost = false, includ
       } else {
         dispatch(fetchThreadSuccess(normaliseThreads(camelCaseObject(data))));
       }
+      return String(data.id);
     } catch (error) {
       if (getHttpErrorStatus(error) === 403 || getHttpErrorStatus(error) === 404) {
         dispatch(fetchThreadDenied());
@@ -218,6 +219,7 @@ export function fetchThread(threadId, courseId, isDirectLinkPost = false, includ
         dispatch(fetchThreadFailed());
       }
       logError(error);
+      return null;
     }
   };
 }

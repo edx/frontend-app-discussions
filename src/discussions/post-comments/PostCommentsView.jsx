@@ -70,11 +70,24 @@ const PostCommentsView = () => {
   const shouldFetchMutedContent = shouldIncludeMuted || isAuthorMuted;
 
   useEffect(() => {
+    let isCurrent = true;
     if (!threadId) {
-      submitDispatch(fetchThread(postId, courseId, true, shouldFetchMutedContent));
+      submitDispatch(fetchThread(postId, courseId, true, shouldFetchMutedContent)).then((fetchedThreadId) => {
+        // Links made before a course moved to MySQL, such as old notifications and emails,
+        // carry the post's old MongoDB id. The post comes back under its new id, so move
+        // the address to that id; otherwise the post can't be found under the old one.
+        if (isCurrent && fetchedThreadId && fetchedThreadId !== postId) {
+          const pathname = location.pathname
+            .split('/')
+            .map((part) => (part === postId ? fetchedThreadId : part))
+            .join('/');
+          navigate({ ...location, pathname }, { replace: true });
+        }
+      });
     }
 
     return () => {
+      isCurrent = false;
       setAddingResponse(false);
     };
   }, [postId, shouldFetchMutedContent]);
