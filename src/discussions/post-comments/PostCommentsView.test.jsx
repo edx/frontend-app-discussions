@@ -408,6 +408,8 @@ describe('ThreadView', () => {
           thread_id: 'thread-1',
         });
       });
+      // The editor closes itself once the server accepts the comment.
+      await waitFor(() => expect(screen.queryByTestId('tinymce-editor')).not.toBeInTheDocument());
     });
 
     it('should show captcha error if executeRecaptcha returns null token', async () => {
@@ -499,6 +501,8 @@ describe('ThreadView', () => {
       await act(async () => { fireEvent.click(screen.getByText(/submit/i)); });
 
       await waitFor(async () => expect(await screen.findByTestId('comment-1')).toBeInTheDocument());
+      // The editor closes itself once the server accepts the response.
+      await waitFor(() => expect(screen.queryByTestId('tinymce-editor')).not.toBeInTheDocument());
     });
 
     it('should not allow posting a response on a closed post', async () => {
