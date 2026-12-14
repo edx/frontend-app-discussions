@@ -253,6 +253,54 @@ describe('PostEditor submit Form', () => {
 
     expect(screen.getByText('CAPTCHA verification failed.')).toBeInTheDocument();
   });
+
+  test('shows an error and sends nothing when the CAPTCHA script has not loaded', async () => {
+    useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: undefined });
+    axiosMock.onPost(threadsApiUrl).reply(200, Factory.build('thread', { id: 'new-thread-1' }));
+
+    await renderComponent();
+
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('topic-select'), {
+        target: { value: 'ncw-topic-1' },
+      });
+      fireEvent.change(await screen.findByTestId('post-title-input'), { target: { value: 'Test Post Title' } });
+      fireEvent.change(await screen.findByTestId('tinymce-editor'), { target: { value: 'Test Post Content' } });
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+    });
+
+    expect(screen.getByText(
+      'CAPTCHA could not be loaded. Check your connection, reload the page and try again.',
+    )).toBeInTheDocument();
+    expect(axiosMock.history.post).toHaveLength(0);
+  });
+
+  test('keeps the title and content and shows an error when the server rejects the post', async () => {
+    useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: jest.fn().mockResolvedValue('mock-token') });
+    axiosMock.onPost(threadsApiUrl).reply(400, { error: 'CAPTCHA verification failed.' });
+
+    await renderComponent();
+
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('topic-select'), {
+        target: { value: 'ncw-topic-1' },
+      });
+      fireEvent.change(await screen.findByTestId('post-title-input'), { target: { value: 'Test Post Title' } });
+      fireEvent.change(await screen.findByTestId('tinymce-editor'), { target: { value: 'Test Post Content' } });
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+    });
+
+    await waitFor(() => expect(axiosMock.history.post).toHaveLength(1));
+    expect(screen.getByText('Submission failed. Please try again.')).toBeInTheDocument();
+    expect(screen.getByTestId('post-title-input')).toHaveValue('Test Post Title');
+    expect(screen.getByTestId('tinymce-editor')).toHaveValue('Test Post Content');
+  });
 });
 
 describe('PostEditor', () => {

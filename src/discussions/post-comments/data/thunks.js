@@ -222,6 +222,7 @@ export function addComment(comment, threadId, parentId = null, enableInContextSi
       }));
       const data = await postComment(comment, threadId, parentId, enableInContextSidebar, recaptchaToken);
       dispatch(postCommentSuccess(camelCaseObject(data)));
+      return true;
     } catch (error) {
       if (getHttpErrorStatus(error) === 403) {
         dispatch(postCommentDenied());
@@ -231,6 +232,7 @@ export function addComment(comment, threadId, parentId = null, enableInContextSi
         dispatch(postCommentFailed());
       }
       logError(error);
+      return false;
     }
   };
 }
