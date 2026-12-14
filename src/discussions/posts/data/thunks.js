@@ -281,6 +281,7 @@ export function createNewThread({
       }, enableInContextSidebar);
       dispatch(postThreadSuccess(camelCaseObject(data)));
       dispatch(hidePostEditor());
+      return true;
     } catch (error) {
       if (getHttpErrorStatus(error) === 403) {
         dispatch(postThreadDenied());
@@ -290,6 +291,7 @@ export function createNewThread({
         dispatch(postThreadFailed());
       }
       logError(error);
+      return false;
     }
   };
 }

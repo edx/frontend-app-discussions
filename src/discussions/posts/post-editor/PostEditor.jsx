@@ -75,6 +75,7 @@ const PostEditor = ({
   const commentsPagePath = useCommentsPagePath();
   const [submitting, dispatchSubmit] = useDispatchWithState();
   const [captchaError, setCaptchaError] = useState('');
+  const [submitError, setSubmitError] = useState('');
   const enableInContext = useSelector(selectEnableInContext);
   const nonCoursewareTopics = useSelector(enableInContext ? inContextNonCourseware : selectNonCoursewareTopics);
   const nonCoursewareIds = useSelector(enableInContext ? inContextCoursewareIds : selectNonCoursewareIds);
@@ -177,7 +178,14 @@ const PostEditor = ({
 
   const submitForm = useCallback(async (values, { resetForm }) => {
     let recaptchaToken;
-    if (shouldRequireCaptcha && executeRecaptcha) {
+    setSubmitError('');
+    if (shouldRequireCaptcha) {
+      // The script never loaded (blocked network, content blocker), so there is no token
+      // and the server would reject the post.
+      if (!executeRecaptcha) {
+        setCaptchaError(intl.formatMessage(messages.captchaNotLoaded));
+        return;
+      }
       try {
         recaptchaToken = await executeRecaptcha('submit_post');
         if (!recaptchaToken) {
@@ -202,7 +210,7 @@ const PostEditor = ({
     } else {
       const cohort = canSelectCohort(values.topic) ? selectedCohort(values.cohort) : undefined;
 
-      await dispatchSubmit(createNewThread({
+      const posted = await dispatchSubmit(createNewThread({
         courseId,
         topicId: values.topic,
         type: values.postType,
@@ -216,6 +224,11 @@ const PostEditor = ({
         notifyAllLearners: values.notifyAllLearners,
         ...(shouldRequireCaptcha && recaptchaToken ? { recaptchaToken } : {}),
       }));
+      if (!posted) {
+        // Keep the title and content so the learner can try again.
+        setSubmitError(intl.formatMessage(messages.submitFailed));
+        return;
+      }
     }
 
     if (editorRef.current) {
@@ -521,9 +534,14 @@ const PostEditor = ({
           </>
           )}
         </div>
-        { shouldRequireCaptcha && captchaSettings.siteKey && captchaError && (
+        { shouldRequireCaptcha && captchaError && (
         <div className="mb-3 pgn__form-text-invalid pgn__form-text">
           {captchaError}
+        </div>
+        )}
+        { submitError && (
+        <div className="mb-3 pgn__form-text-invalid pgn__form-text">
+          {submitError}
         </div>
         )}
         <div className="d-flex justify-content-end">

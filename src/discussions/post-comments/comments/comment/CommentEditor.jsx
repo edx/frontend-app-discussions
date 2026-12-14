@@ -64,6 +64,7 @@ const CommentEditor = ({
   const contentCreationRateLimited = useSelector(selectContentCreationRateLimited);
   const postStatus = useSelector(selectPostStatus);
   const [captchaError, setCaptchaError] = useState('');
+  const [submitError, setSubmitError] = useState('');
 
   const shouldRequireCaptcha = !id && captchaSettings.enabled && isUserLearner;
 
@@ -113,16 +114,26 @@ const CommentEditor = ({
   }, [postStatus, isSubmitting]);
 
   const saveUpdatedComment = useCallback(async (values, { resetForm }) => {
-    setIsSubmitting(true);
     let recaptchaToken;
+    setSubmitError('');
     if (id) {
+      setIsSubmitting(true);
       const payload = {
         ...values,
         editReasonCode: values.editReasonCode || undefined,
       };
       await dispatch(editComment(id, payload));
     } else {
-      if (shouldRequireCaptcha && executeRecaptcha) {
+      // New responses and comments close the editor below, only once the server has accepted them.
+      // They don't set isSubmitting: the effect above would close the editor while the CAPTCHA
+      // token is still being fetched, and the text would be lost if the post then failed.
+      if (shouldRequireCaptcha) {
+        // The script never loaded (blocked network, content blocker), so there is no token
+        // and the server would reject the post.
+        if (!executeRecaptcha) {
+          setCaptchaError(intl.formatMessage(messages.captchaNotLoaded));
+          return;
+        }
         try {
           recaptchaToken = await executeRecaptcha('submit_post');
           if (!recaptchaToken) {
@@ -135,7 +146,20 @@ const CommentEditor = ({
         }
         setCaptchaError('');
       }
-      await dispatch(addComment(values.comment, threadId, parentId, enableInContextSidebar, shouldRequireCaptcha ? recaptchaToken : ''));
+      const posted = await dispatch(addComment(
+        values.comment,
+        threadId,
+        parentId,
+        enableInContextSidebar,
+        shouldRequireCaptcha ? recaptchaToken : '',
+      ));
+      if (!posted) {
+        // Keep the text and the draft so the learner can try again. Resetting the form here
+        // used to leave the text on screen with an empty form value, which then failed
+        // validation with "Post content cannot be empty".
+        setSubmitError(intl.formatMessage(messages.submitFailed));
+        return;
+      }
     }
     /* istanbul ignore if: TinyMCE is mocked so this cannot be easily tested */
     if (editorRef.current) {
@@ -143,7 +167,13 @@ const CommentEditor = ({
     }
     handleCloseEditor(resetForm);
     deleteEditorContent();
-  }, [id, threadId, parentId, enableInContextSidebar, handleCloseEditor, shouldRequireCaptcha, executeRecaptcha]);
+    if (!id) {
+      onCloseEditor();
+    }
+  }, [
+    id, threadId, parentId, enableInContextSidebar, handleCloseEditor, shouldRequireCaptcha, executeRecaptcha,
+    onCloseEditor,
+  ]);
   // The editorId is used to autosave contents to localstorage. This format means that the autosave is scoped to
   // the current comment id, or the current comment parent or the curren thread.
   const editorId = `comment-editor-${id || parentId || threadId}`;
@@ -245,9 +275,14 @@ const CommentEditor = ({
               </Form.Control.Feedback>
             )}
           <PostPreviewPanel htmlNode={values.comment} />
-          { shouldRequireCaptcha && captchaSettings.siteKey && captchaError && (
+          { shouldRequireCaptcha && captchaError && (
             <div className="mb-3 pgn__form-text-invalid pgn__form-text">
                 {captchaError}
+            </div>
+          )}
+          { submitError && (
+            <div className="mb-3 pgn__form-text-invalid pgn__form-text">
+              {submitError}
             </div>
           )}
           <div className="d-flex py-2 justify-content-end">

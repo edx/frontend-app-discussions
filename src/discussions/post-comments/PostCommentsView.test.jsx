@@ -408,6 +408,8 @@ describe('ThreadView', () => {
           thread_id: 'thread-1',
         });
       });
+      // The editor closes itself once the server accepts the comment.
+      await waitFor(() => expect(screen.queryByTestId('tinymce-editor')).not.toBeInTheDocument());
     });
 
     it('should show captcha error if executeRecaptcha returns null token', async () => {
@@ -444,6 +446,49 @@ describe('ThreadView', () => {
       expect(screen.getByText('CAPTCHA verification failed.')).toBeInTheDocument();
     });
 
+    it('should show an error and send nothing when the CAPTCHA script has not loaded', async () => {
+      await setupCourseConfig(true, false, false);
+      useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: undefined });
+
+      await waitFor(() => renderComponent(discussionPostId));
+
+      const comment = await waitFor(() => screen.findByTestId('comment-comment-1'));
+      const hoverCard = within(comment).getByTestId('hover-card-comment-1');
+      await act(async () => { fireEvent.click(within(hoverCard).getByRole('button', { name: /Add comment/i })); });
+      await act(async () => { fireEvent.change(screen.getByTestId('tinymce-editor'), { target: { value: 'New comment with CAPTCHA' } }); });
+      await act(async () => { fireEvent.click(screen.getByText(/submit/i)); });
+
+      expect(screen.getByText(
+        'CAPTCHA could not be loaded. Check your connection, reload the page and try again.',
+      )).toBeInTheDocument();
+      expect(axiosMock.history.post).toHaveLength(0);
+    });
+
+    it('should keep the response open and resubmittable when the server rejects it', async () => {
+      await setupCourseConfig(true, false, false);
+      useGoogleReCaptcha.mockReturnValue({ executeRecaptcha: jest.fn().mockResolvedValue('mock-token') });
+      axiosMock.onPost(commentsApiUrl).reply(400, { error: 'CAPTCHA verification failed.' });
+
+      await waitFor(() => renderComponent(discussionPostId));
+
+      const post = screen.getByTestId('post-thread-1');
+      const hoverCard = within(post).getByTestId('hover-card-thread-1');
+      await act(async () => { fireEvent.click(within(hoverCard).getByRole('button', { name: /Add response/i })); });
+      await act(async () => { fireEvent.change(screen.getByTestId('tinymce-editor'), { target: { value: 'New response' } }); });
+      await act(async () => { fireEvent.click(screen.getByText(/submit/i)); });
+
+      await waitFor(() => expect(axiosMock.history.post).toHaveLength(1));
+      expect(screen.getByText('Submission failed. Please try again.')).toBeInTheDocument();
+      expect(screen.getByTestId('tinymce-editor')).toHaveValue('New response');
+
+      // Submitting again must send the same text, not fail with "Post content cannot be empty."
+      await act(async () => { fireEvent.click(screen.getByText(/submit/i)); });
+
+      await waitFor(() => expect(axiosMock.history.post).toHaveLength(2));
+      expect(JSON.parse(axiosMock.history.post[1].data)).toMatchObject({ raw_body: 'New response' });
+      expect(screen.queryByText('Post content cannot be empty.')).not.toBeInTheDocument();
+    });
+
     it('should allow posting a comment', async () => {
       await setupCourseConfig();
       await waitFor(() => renderComponent(discussionPostId));
@@ -456,6 +501,8 @@ describe('ThreadView', () => {
       await act(async () => { fireEvent.click(screen.getByText(/submit/i)); });
 
       await waitFor(async () => expect(await screen.findByTestId('comment-1')).toBeInTheDocument());
+      // The editor closes itself once the server accepts the response.
+      await waitFor(() => expect(screen.queryByTestId('tinymce-editor')).not.toBeInTheDocument());
     });
 
     it('should not allow posting a response on a closed post', async () => {
